@@ -1,30 +1,30 @@
 import discord
 from discord.ext import tasks
-from src.bot.config import DISCORD_TOKEN, DISCORD_CHANNEL_ID, SCREENSHOT_INTERVAL
+from src.bot.config import DISCORD_TOKEN, DISCORD_CHANNEL_ID, DISCORD_CHANNEL_ID_2, SCREENSHOT_INTERVAL
 from src.capture.screenshot import take_screenshot
 from src.capture.ocr import extract_text
-from src.utils.log_parser import LogEntry, parse_log_lines, find_new_entries
+from src.utils.log_parser import LogEntry, parse_log_lines
 
 intents = discord.Intents.default()
 client = discord.Client(intents=intents)
 
-_previous_log_entries: list[LogEntry] = []
+# Alle jemals gesehenen (day, time)-Keys – überlebt auch wenn Einträge aus dem Bild scrollen
+_seen_keys: set[tuple[str, str]] = set()
 _log_channel: discord.TextChannel | None = None
+_log_channel_2: discord.TextChannel | None = None
 
 
 def _embed_color(content: str) -> discord.Color:
     """Bestimmt die Embed-Farbe anhand des Log-Inhalts (wie im Spiel)."""
     c = content.lower()
-    # Rot: eigene Tiere/Spieler wurden getötet
-    if "was killed" in c or "was destroyed" in c or "died" in c:
+    if "was killed" in c or "was destroyed" in c:
         return discord.Color.red()
-    # Pink/Magenta: Stammes-Aktionen (kills, tamed, etc.)
-    if "your tribe" in c or "tribe of" in c:
-        return discord.Color.from_rgb(255, 105, 180)
-    # Gelb: Adminlog / Serverevents
-    if "admin" in c or "cheat" in c:
+    if "claimed" in c or "tribe killed" in c:
+        return discord.Color.from_rgb(255, 105, 180)  # Pink
+    if "demolished" in c:
         return discord.Color.yellow()
-    # Standard: Grau (allgemeine Meldungen)
+    if "froze" in c:
+        return discord.Color.greyple()
     return discord.Color.greyple()
 
 
@@ -39,13 +39,19 @@ def build_embed(entry: LogEntry) -> discord.Embed:
 
 @client.event
 async def on_ready():
-    global _log_channel
+    global _log_channel, _log_channel_2
     _log_channel = client.get_channel(DISCORD_CHANNEL_ID)
+    _log_channel_2 = client.get_channel(DISCORD_CHANNEL_ID_2) if DISCORD_CHANNEL_ID_2 else None
 
     if _log_channel is None:
-        print(f"[FEHLER] Channel mit ID {DISCORD_CHANNEL_ID} nicht gefunden!")
+        print(f"[FEHLER] Channel 1 mit ID {DISCORD_CHANNEL_ID} nicht gefunden!")
     else:
-        print(f"[OK] Eingeloggt als {client.user} | Channel: #{_log_channel.name}")
+        print(f"[OK] Eingeloggt als {client.user} | Channel 1: #{_log_channel.name}")
+
+    if _log_channel_2:
+        print(f"[OK] Channel 2: #{_log_channel_2.name}")
+    elif DISCORD_CHANNEL_ID_2:
+        print(f"[FEHLER] Channel 2 mit ID {DISCORD_CHANNEL_ID_2} nicht gefunden!")
 
     scan_logs.change_interval(seconds=SCREENSHOT_INTERVAL)
     scan_logs.start()
@@ -53,7 +59,7 @@ async def on_ready():
 
 @tasks.loop(seconds=10)
 async def scan_logs():
-    global _previous_log_entries, _log_channel
+    global _seen_keys, _log_channel
 
     if _log_channel is None:
         return
@@ -62,13 +68,19 @@ async def scan_logs():
         img = take_screenshot()
         raw_text = extract_text(img)
         current_entries = parse_log_lines(raw_text)
-        new_entries = find_new_entries(_previous_log_entries, current_entries)
 
-        for entry in new_entries:
-            await _log_channel.send(embed=build_embed(entry))
+        new_entries = [
+            e for e in current_entries
+            if (e.day, e.time) not in _seen_keys
+        ]
+        # Älteste zuerst posten (current ist neuester→ältester, also umkehren)
+        for entry in reversed(new_entries):
+            embed = build_embed(entry)
+            await _log_channel.send(embed=embed)
+            if _log_channel_2:
+                await _log_channel_2.send(embed=embed)
+            _seen_keys.add((entry.day, entry.time))
             print(f"[LOG] Day {entry.day}, {entry.time}: {entry.content}")
-
-        _previous_log_entries = current_entries
 
     except Exception as e:
         print(f"[FEHLER] Scan-Loop: {e}")

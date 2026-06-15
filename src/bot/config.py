@@ -5,6 +5,7 @@ load_dotenv()
 
 DISCORD_TOKEN: str = os.getenv("DISCORD_TOKEN", "")
 DISCORD_CHANNEL_ID: int = int(os.getenv("DISCORD_CHANNEL_ID", "0"))
+DISCORD_CHANNEL_ID_2: int = int(os.getenv("DISCORD_CHANNEL_ID_2", "0"))
 
 SCREENSHOT_INTERVAL: int = int(os.getenv("SCREENSHOT_INTERVAL", "10"))
 

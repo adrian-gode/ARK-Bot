@@ -2,10 +2,10 @@ import re
 from typing import List, Optional
 from dataclasses import dataclass
 
-# Passt auf: "Day 42, 14:23:05: Spieler wurde getötet"
-# Toleriert OCR-Fehler: Punkt statt Doppelpunkt in der Uhrzeit (14.23:05 → 14:23:05)
+# Passt auf: "Day 42, 14:23:05: ..."
+# Toleriert OCR-Fehler: Punkt/Leerzeichen statt Doppelpunkt in der Uhrzeit
 _LOG_PATTERN = re.compile(
-    r"^Day\s+(\d+)[,.]?\s*(\d{1,2}[:.]?\d{2}[:.]?\d{2}):\s*(.+)$",
+    r"^Day\s+(\d+)[,.]?\s*(\d{1,2}[:.\s]\d{2}[:.\s]\d{2})\s*:\s*(.+)$",
     re.IGNORECASE
 )
 
@@ -35,6 +35,11 @@ class LogEntry:
         return isinstance(other, LogEntry) and self.raw == other.raw
 
 
+def _normalize_time(raw: str) -> str:
+    """Ersetzt OCR-Fehler im Zeitformat: Punkte/Leerzeichen → Doppelpunkte."""
+    return re.sub(r"[.\s]+", ":", raw.strip())
+
+
 def parse_log_entry(line: str) -> Optional[LogEntry]:
     """Versucht eine Zeile als ARK-Log-Eintrag zu parsen."""
     line = line.strip()
@@ -42,7 +47,7 @@ def parse_log_entry(line: str) -> Optional[LogEntry]:
     if match:
         return LogEntry(
             day=match.group(1),
-            time=match.group(2),
+            time=_normalize_time(match.group(2)),
             content=match.group(3).strip(),
             raw=line,
         )
