@@ -1,0 +1,234 @@
+import threading
+import tkinter as tk
+from tkinter import ttk, scrolledtext
+import asyncio
+import os
+from dotenv import load_dotenv, set_key
+
+load_dotenv()
+
+ENV_PATH = ".env"
+
+# Farben
+BG        = "#1a1a2e"
+BG_CARD   = "#16213e"
+BG_INPUT  = "#0f3460"
+ACCENT    = "#e94560"
+GREEN     = "#4ecca3"
+YELLOW    = "#f5a623"
+FG        = "#eaeaea"
+FG_DIM    = "#8888aa"
+
+
+class ArkBotApp(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("ARK Discord Bot")
+        self.resizable(False, False)
+        self.configure(bg=BG)
+
+        self._bot_thread: threading.Thread | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._running = False
+
+        self._build_ui()
+        self._load_env_into_fields()
+
+    # ------------------------------------------------------------------ UI --
+
+    def _build_ui(self):
+        pad = {"padx": 16, "pady": 8}
+
+        # Titel
+        tk.Label(self, text="ARK Discord Bot", font=("Segoe UI", 16, "bold"),
+                 bg=BG, fg=ACCENT).pack(pady=(18, 4))
+        tk.Label(self, text="Tribe Log Monitor", font=("Segoe UI", 9),
+                 bg=BG, fg=FG_DIM).pack(pady=(0, 12))
+
+        # ── Einstellungen ──
+        card = tk.Frame(self, bg=BG_CARD, padx=16, pady=12)
+        card.pack(fill="x", padx=20, pady=4)
+
+        self._channel_var   = self._field(card, "Channel ID",       0)
+        self._role_var      = self._field(card, "Ping Role-ID",   1)
+        self._interval_var  = self._field(card, "Interval (sec)",  2, default="10")
+
+        # ── Region ──
+        rcard = tk.Frame(self, bg=BG_CARD, padx=16, pady=12)
+        rcard.pack(fill="x", padx=20, pady=4)
+
+        tk.Label(rcard, text="Log-Region", font=("Segoe UI", 9, "bold"),
+                 bg=BG_CARD, fg=FG_DIM).grid(row=0, column=0, sticky="w")
+
+        self._region_label = tk.Label(rcard, text="–", font=("Segoe UI", 9),
+                                      bg=BG_CARD, fg=GREEN)
+        self._region_label.grid(row=0, column=1, sticky="w", padx=12)
+
+        ttk.Button(rcard, text="Select Region",
+                   command=self._select_region).grid(row=0, column=2, padx=8)
+
+        # ── Status & Buttons ──
+        scard = tk.Frame(self, bg=BG_CARD, padx=16, pady=10)
+        scard.pack(fill="x", padx=20, pady=4)
+
+        self._status_dot = tk.Label(scard, text="●", font=("Segoe UI", 12),
+                                    bg=BG_CARD, fg=ACCENT)
+        self._status_dot.pack(side="left")
+        self._status_label = tk.Label(scard, text=" Stopped",
+                                      font=("Segoe UI", 10), bg=BG_CARD, fg=FG)
+        self._status_label.pack(side="left")
+
+        btn_frame = tk.Frame(self, bg=BG)
+        btn_frame.pack(pady=8)
+
+        self._start_btn = tk.Button(
+            btn_frame, text="▶  Bot Starte", font=("Segoe UI", 10, "bold"),
+            bg=GREEN, fg="#111", activebackground="#3ab88e",
+            relief="flat", padx=20, pady=6, cursor="hand2",
+            command=self._start_bot
+        )
+        self._start_btn.pack(side="left", padx=6)
+
+        self._stop_btn = tk.Button(
+            btn_frame, text="■  Stopp", font=("Segoe UI", 10),
+            bg=BG_INPUT, fg=FG, activebackground=ACCENT,
+            relief="flat", padx=20, pady=6, cursor="hand2",
+            state="disabled", command=self._stop_bot
+        )
+        self._stop_btn.pack(side="left", padx=6)
+
+        # ── Log-Ausgabe ──
+        tk.Label(self, text="Log-Output", font=("Segoe UI", 9),
+                 bg=BG, fg=FG_DIM).pack(anchor="w", padx=22)
+
+        self._log_box = scrolledtext.ScrolledText(
+            self, width=62, height=14,
+            font=("Consolas", 9), bg=BG_CARD, fg=GREEN,
+            insertbackground=FG, relief="flat", state="disabled"
+        )
+        self._log_box.pack(padx=20, pady=(2, 16))
+
+        self._update_region_label()
+
+    def _field(self, parent, label: str, row: int, default: str = "") -> tk.StringVar:
+        tk.Label(parent, text=label, font=("Segoe UI", 9),
+                 bg=BG_CARD, fg=FG_DIM, width=16, anchor="w"
+                 ).grid(row=row, column=0, sticky="w", pady=3)
+        var = tk.StringVar(value=default)
+        tk.Entry(parent, textvariable=var, font=("Segoe UI", 10),
+                 bg=BG_INPUT, fg=FG, insertbackground=FG,
+                 relief="flat", width=30
+                 ).grid(row=row, column=1, sticky="w", padx=8, pady=3)
+        return var
+
+    # --------------------------------------------------------- ENV helpers --
+
+    def _load_env_into_fields(self):
+        self._channel_var.set(os.getenv("DISCORD_CHANNEL_ID", ""))
+        self._role_var.set(os.getenv("PING_ROLE_STRUCTURE", ""))
+        self._interval_var.set(os.getenv("SCREENSHOT_INTERVAL", "10"))
+
+    def _save_env_from_fields(self):
+        set_key(ENV_PATH, "DISCORD_CHANNEL_ID",    self._channel_var.get().strip())
+        set_key(ENV_PATH, "PING_ROLE_STRUCTURE",   self._role_var.get().strip())
+        set_key(ENV_PATH, "SCREENSHOT_INTERVAL",   self._interval_var.get().strip())
+
+    def _update_region_label(self):
+        l = os.getenv("CAPTURE_LEFT",   "?")
+        t = os.getenv("CAPTURE_TOP",    "?")
+        w = os.getenv("CAPTURE_WIDTH",  "?")
+        h = os.getenv("CAPTURE_HEIGHT", "?")
+        self._region_label.config(text=f"L:{l}  T:{t}  W:{w}  H:{h}")
+
+    # ---------------------------------------------------- Region auswählen --
+
+    def _select_region(self):
+        """Startet select_region.py in einem Thread, aktualisiert danach das Label."""
+        def run():
+            import subprocess, sys
+            subprocess.run([sys.executable, "tools/select_region.py"])
+            load_dotenv(override=True)
+            self.after(0, self._update_region_label)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    # ------------------------------------------------------------ Bot I/O --
+
+    def _log(self, msg: str):
+        """Schreibt eine Zeile in die Log-Ausgabe (thread-safe)."""
+        def _write():
+            self._log_box.config(state="normal")
+            self._log_box.insert("end", msg + "\n")
+            self._log_box.see("end")
+            self._log_box.config(state="disabled")
+        self.after(0, _write)
+
+    def _set_status(self, running: bool):
+        def _update():
+            if running:
+                self._status_dot.config(fg=GREEN)
+                self._status_label.config(text=" Läuft")
+                self._start_btn.config(state="disabled")
+                self._stop_btn.config(state="normal")
+            else:
+                self._status_dot.config(fg=ACCENT)
+                self._status_label.config(text=" Gestoppt")
+                self._start_btn.config(state="normal")
+                self._stop_btn.config(state="disabled")
+        self.after(0, _update)
+
+    # ---------------------------------------------------------- Bot Start --
+
+    def _start_bot(self):
+        self._save_env_from_fields()
+        load_dotenv(override=True)
+
+        self._running = True
+        self._set_status(True)
+        self._log("[INFO] Bot wird gestartet...")
+
+        self._bot_thread = threading.Thread(target=self._run_bot, daemon=True)
+        self._bot_thread.start()
+
+    def _run_bot(self):
+        import importlib
+        import src.bot.discord_bot as bot_module
+        importlib.reload(bot_module)
+
+        # Log-Funktion patchen damit Output ins GUI-Textfeld geht
+        import builtins
+        _original_print = builtins.print
+        def _gui_print(*args, **kwargs):
+            msg = " ".join(str(a) for a in args)
+            self._log(msg)
+            _original_print(*args, **kwargs)
+        builtins.print = _gui_print
+
+        try:
+            bot_module.run()
+        except Exception as e:
+            self._log(f"[FEHLER] {e}")
+        finally:
+            builtins.print = _original_print
+            self._running = False
+            self._set_status(False)
+            self._log("[INFO] Bot gestoppt.")
+
+    # ---------------------------------------------------------- Bot Stop --
+
+    def _stop_bot(self):
+        import src.bot.discord_bot as bot_module
+        self._log("[INFO] Bot wird gestoppt...")
+        try:
+            if bot_module.client and not bot_module.client.is_closed():
+                asyncio.run_coroutine_threadsafe(
+                    bot_module.client.close(),
+                    bot_module.client.loop
+                )
+        except Exception as e:
+            self._log(f"[WARN] Stopp: {e}")
+
+
+def run_app():
+    app = ArkBotApp()
+    app.mainloop()

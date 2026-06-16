@@ -1,4 +1,4 @@
-from src.bot.discord_bot import run
+from src.gui.app import run_app
 
 if __name__ == "__main__":
-    run()
+    run_app()

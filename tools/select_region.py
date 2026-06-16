@@ -1,38 +1,14 @@
 """
 Hilfsskript zum Ermitteln der Log-Capture-Region.
-
-Steuerung:
-  - Linke Maustaste gedrückt halten + ziehen → Region auswählen
-  - Loslassen → Koordinaten werden angezeigt und in .env geschrieben
-  - ESC → Beenden ohne zu speichern
+Steuerung: Maus ziehen → Region auswählen → ENTER speichern / ESC abbrechen.
 """
 
+import tkinter as tk
 import mss
-import mss.tools
-import cv2
 import numpy as np
+from PIL import Image, ImageTk
 
-_drawing = False
-_start_x = _start_y = _end_x = _end_y = 0
-_selection_done = False
-
-
-def mouse_callback(event, x, y, flags, param):
-    global _drawing, _start_x, _start_y, _end_x, _end_y, _selection_done
-
-    if event == cv2.EVENT_LBUTTONDOWN:
-        _drawing = True
-        _start_x, _start_y = x, y
-        _end_x, _end_y = x, y
-        _selection_done = False
-
-    elif event == cv2.EVENT_MOUSEMOVE and _drawing:
-        _end_x, _end_y = x, y
-
-    elif event == cv2.EVENT_LBUTTONUP:
-        _drawing = False
-        _end_x, _end_y = x, y
-        _selection_done = True
+_result: dict | None = None
 
 
 def save_to_env(left, top, width, height):
@@ -44,9 +20,9 @@ def save_to_env(left, top, width, height):
         lines = []
 
     keys = {
-        "CAPTURE_LEFT": str(left),
-        "CAPTURE_TOP": str(top),
-        "CAPTURE_WIDTH": str(width),
+        "CAPTURE_LEFT":   str(left),
+        "CAPTURE_TOP":    str(top),
+        "CAPTURE_WIDTH":  str(width),
         "CAPTURE_HEIGHT": str(height),
     }
 
@@ -70,76 +46,98 @@ def save_to_env(left, top, width, height):
     with open(env_path, "w") as f:
         f.writelines(new_lines)
 
-    print(f"[OK] Werte in .env gespeichert.")
+    print(f"[OK] Region gespeichert: L={left} T={top} W={width} H={height}")
 
 
 def main():
-    print("Mache Screenshot des gesamten Bildschirms...")
+    print("Screenshot wird gemacht...")
     with mss.mss() as sct:
-        monitor = sct.monitors[1]  # Primärmonitor
+        monitor = sct.monitors[1]
         raw = sct.grab(monitor)
-        screen = np.array(raw)[:, :, :3]
+        screen_bgra = np.array(raw)
 
-    # Skalierung falls der Screen sehr groß ist (z.B. 4K)
-    max_display_height = 900
-    h, w = screen.shape[:2]
-    scale = min(1.0, max_display_height / h)
-    display = cv2.resize(screen, (int(w * scale), int(h * scale)))
-    display_original = display.copy()
+    screen_rgb = screen_bgra[:, :, :3][:, :, ::-1]  # BGR→RGB
+    orig_h, orig_w = screen_rgb.shape[:2]
 
-    cv2.namedWindow("Region auswählen", cv2.WINDOW_NORMAL)
-    cv2.setMouseCallback("Region auswählen", mouse_callback)
+    # Skalierung auf max. 900px Höhe
+    max_h = 900
+    scale = min(1.0, max_h / orig_h)
+    disp_w = int(orig_w * scale)
+    disp_h = int(orig_h * scale)
 
-    print("Ziehe mit der Maus die Log-Region auf. ESC = Abbrechen.")
+    pil_img = Image.fromarray(screen_rgb).resize((disp_w, disp_h), Image.LANCZOS)
 
-    while True:
-        frame = display_original.copy()
+    # ── Tkinter Fenster ──
+    root = tk.Tk()
+    root.title("Log-Region auswählen")
+    root.resizable(False, False)
+    root.attributes("-topmost", True)
 
-        if _drawing or _selection_done:
-            x1, y1 = min(_start_x, _end_x), min(_start_y, _end_y)
-            x2, y2 = max(_start_x, _end_x), max(_start_y, _end_y)
-            cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
+    tk_img = ImageTk.PhotoImage(pil_img)
+    canvas = tk.Canvas(root, width=disp_w, height=disp_h, cursor="crosshair")
+    canvas.pack()
+    canvas.create_image(0, 0, anchor="nw", image=tk_img)
 
-            # Koordinaten in Originalauflösung umrechnen
-            real_left   = int(x1 / scale) + monitor["left"]
-            real_top    = int(y1 / scale) + monitor["top"]
-            real_width  = int((x2 - x1) / scale)
-            real_height = int((y2 - y1) / scale)
+    info_label = tk.Label(root, text="Ziehe die Log-Region auf  |  ENTER = Speichern  |  ESC = Abbrechen",
+                          bg="#1a1a2e", fg="#4ecca3", font=("Segoe UI", 10))
+    info_label.pack(fill="x")
 
-            label = f"L:{real_left} T:{real_top} W:{real_width} H:{real_height}"
-            cv2.putText(frame, label, (x1, max(y1 - 8, 14)),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 0), 2)
+    coord_label = tk.Label(root, text="", bg="#1a1a2e", fg="#eaeaea", font=("Consolas", 9))
+    coord_label.pack(fill="x")
 
-        if _selection_done:
-            x1, y1 = min(_start_x, _end_x), min(_start_y, _end_y)
-            x2, y2 = max(_start_x, _end_x), max(_start_y, _end_y)
-            real_left   = int(x1 / scale) + monitor["left"]
-            real_top    = int(y1 / scale) + monitor["top"]
-            real_width  = int((x2 - x1) / scale)
-            real_height = int((y2 - y1) / scale)
+    state = {"x0": 0, "y0": 0, "x1": 0, "y1": 0, "rect": None, "done": False}
 
-            print("\n--- Ausgewählte Region ---")
-            print(f"  CAPTURE_LEFT   = {real_left}")
-            print(f"  CAPTURE_TOP    = {real_top}")
-            print(f"  CAPTURE_WIDTH  = {real_width}")
-            print(f"  CAPTURE_HEIGHT = {real_height}")
-            print("\nDrücke ENTER um in .env zu speichern, ESC um abzubrechen.")
+    def to_real(x, y):
+        return (
+            int(x / scale) + monitor["left"],
+            int(y / scale) + monitor["top"],
+        )
 
-            key = cv2.waitKey(0)
-            if key == 13:  # ENTER
-                save_to_env(real_left, real_top, real_width, real_height)
-                break
-            elif key == 27:  # ESC
-                print("Abgebrochen.")
-                break
+    def on_press(e):
+        state["x0"], state["y0"] = e.x, e.y
+        state["done"] = False
+        if state["rect"]:
+            canvas.delete(state["rect"])
 
-        cv2.imshow("Region auswählen", frame)
-        key = cv2.waitKey(1)
-        if key == 27:
-            print("Abgebrochen.")
-            break
+    def on_drag(e):
+        if state["rect"]:
+            canvas.delete(state["rect"])
+        state["rect"] = canvas.create_rectangle(
+            state["x0"], state["y0"], e.x, e.y,
+            outline="#e94560", width=2
+        )
+        rl, rt = to_real(min(state["x0"], e.x), min(state["y0"], e.y))
+        rw = int(abs(e.x - state["x0"]) / scale)
+        rh = int(abs(e.y - state["y0"]) / scale)
+        coord_label.config(text=f"  L:{rl}  T:{rt}  W:{rw}  H:{rh}")
 
-    cv2.destroyAllWindows()
+    def on_release(e):
+        state["x1"], state["y1"] = e.x, e.y
+        state["done"] = True
+
+    def on_enter(e=None):
+        if not state["done"]:
+            return
+        x1, y1 = min(state["x0"], state["x1"]), min(state["y0"], state["y1"])
+        x2, y2 = max(state["x0"], state["x1"]), max(state["y0"], state["y1"])
+        rl, rt = to_real(x1, y1)
+        rw = int((x2 - x1) / scale)
+        rh = int((y2 - y1) / scale)
+        save_to_env(rl, rt, rw, rh)
+        root.destroy()
+
+    def on_esc(e=None):
+        print("Abgebrochen.")
+        root.destroy()
+
+    canvas.bind("<ButtonPress-1>",   on_press)
+    canvas.bind("<B1-Motion>",       on_drag)
+    canvas.bind("<ButtonRelease-1>", on_release)
+    root.bind("<Return>", on_enter)
+    root.bind("<Escape>", on_esc)
+    root.protocol("WM_DELETE_WINDOW", on_esc)
+
+    root.mainloop()
 
 
 if __name__ == "__main__":
