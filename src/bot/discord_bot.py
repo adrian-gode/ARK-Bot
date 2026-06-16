@@ -1,6 +1,6 @@
 import discord
 from discord.ext import tasks
-from src.bot.config import DISCORD_TOKEN, DISCORD_CHANNEL_ID, DISCORD_CHANNEL_ID_2, SCREENSHOT_INTERVAL
+from src.bot.config import DISCORD_TOKEN, DISCORD_CHANNEL_ID, DISCORD_CHANNEL_ID_2, SCREENSHOT_INTERVAL, PING_RULES
 from src.capture.screenshot import take_screenshot
 from src.capture.ocr import extract_text
 from src.utils.log_parser import LogEntry, parse_log_lines
@@ -26,6 +26,18 @@ def _embed_color(content: str) -> discord.Color:
     if "froze" in c:
         return discord.Color.greyple()
     return discord.Color.greyple()
+
+
+def get_ping(content: str) -> str | None:
+    """Gibt eine Rollen-Mention zurück wenn der Inhalt eine Ping-Regel trifft."""
+    c = content.lower()
+    for keyword, role_id in PING_RULES:
+        if keyword in c:
+            if role_id:
+                return f"<@&{role_id}>"
+            else:
+                print(f"[PING] Keyword getroffen aber keine Rollen-ID gesetzt")
+    return None
 
 
 def build_embed(entry: LogEntry) -> discord.Embed:
@@ -76,9 +88,10 @@ async def scan_logs():
         # Älteste zuerst posten (current ist neuester→ältester, also umkehren)
         for entry in reversed(new_entries):
             embed = build_embed(entry)
-            await _log_channel.send(embed=embed)
+            ping = get_ping(entry.content)
+            await _log_channel.send(content=ping, embed=embed)
             if _log_channel_2:
-                await _log_channel_2.send(embed=embed)
+                await _log_channel_2.send(content=ping, embed=embed)
             _seen_keys.add((entry.day, entry.time))
             print(f"[LOG] Day {entry.day}, {entry.time}: {entry.content}")
 

@@ -17,3 +17,14 @@ CAPTURE_REGION = {
 }
 
 TESSERACT_PATH: str = os.getenv("TESSERACT_PATH", "")
+
+# Ping-Regeln: Keyword (lowercase) → Rollen-ID
+# Keyword muss im Log-Inhalt enthalten sein um den Ping auszulösen
+PING_RULES: list[tuple[str, int]] = [
+    ("‘metal foundation’ was",            int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("‘tek foundation’ was",              int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("‘metal gateway’ was",               int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("‘tek gateway’ was",                 int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("’metal small cliff plattform’ was", int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("turret’ was",                  int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+]
