@@ -47,9 +47,10 @@ class ArkBotApp(tk.Tk):
         card = tk.Frame(self, bg=BG_CARD, padx=16, pady=12)
         card.pack(fill="x", padx=20, pady=4)
 
-        self._channel_var   = self._field(card, "Channel ID",       0)
-        self._role_var      = self._field(card, "Ping Role-ID",   1)
-        self._interval_var  = self._field(card, "Interval (sec)",  2, default="10")
+        self._key_var       = self._field(card, "Activation Key",  0)
+        self._channel_var   = self._field(card, "Channel ID",      1)
+        self._role_var      = self._field(card, "Ping Role-ID",    2)
+        self._interval_var  = self._field(card, "Interval (sec)",  3, default="10")
 
         # ── Region ──
         rcard = tk.Frame(self, bg=BG_CARD, padx=16, pady=12)
@@ -122,11 +123,13 @@ class ArkBotApp(tk.Tk):
     # --------------------------------------------------------- ENV helpers --
 
     def _load_env_into_fields(self):
+        self._key_var.set(os.getenv("ACTIVATION_KEY", ""))
         self._channel_var.set(os.getenv("DISCORD_CHANNEL_ID", ""))
         self._role_var.set(os.getenv("PING_ROLE_STRUCTURE", ""))
         self._interval_var.set(os.getenv("SCREENSHOT_INTERVAL", "10"))
 
     def _save_env_from_fields(self):
+        set_key(ENV_PATH, "ACTIVATION_KEY",        self._key_var.get().strip())
         set_key(ENV_PATH, "DISCORD_CHANNEL_ID",    self._channel_var.get().strip())
         set_key(ENV_PATH, "PING_ROLE_STRUCTURE",   self._role_var.get().strip())
         set_key(ENV_PATH, "SCREENSHOT_INTERVAL",   self._interval_var.get().strip())
@@ -190,8 +193,6 @@ class ArkBotApp(tk.Tk):
 
     def _run_bot(self):
         import importlib
-        import src.bot.discord_bot as bot_module
-        importlib.reload(bot_module)
 
         # Log-Funktion patchen damit Output ins GUI-Textfeld geht
         import builtins
@@ -203,7 +204,25 @@ class ArkBotApp(tk.Tk):
         builtins.print = _gui_print
 
         try:
-            bot_module.run()
+            # Config frisch laden, damit GUI-Änderungen (Channel-ID etc.) greifen
+            import src.bot.config as cfg
+            importlib.reload(cfg)
+
+            # 1) Aktivierung beim Server (kann beim Aufwachen bis ~1 Min dauern)
+            from src.bot.activation import activate, ActivationError
+            self._log("[INFO] Aktiviere... (Server startet evtl., bitte bis zu 1 Min. warten)")
+            try:
+                token = activate(self._key_var.get())
+            except ActivationError as e:
+                self._log(f"[AKTIVIERUNG FEHLGESCHLAGEN] {e}")
+                return
+            self._log("[OK] Aktivierung erfolgreich.")
+
+            # 2) Bot starten mit dem erhaltenen Token
+            import src.bot.discord_bot as bot_module
+            importlib.reload(bot_module)
+            bot_module.run(token)
+
         except Exception as e:
             self._log(f"[FEHLER] {e}")
         finally:

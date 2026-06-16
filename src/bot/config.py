@@ -3,7 +3,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-DISCORD_TOKEN: str = os.getenv("DISCORD_TOKEN", "")
+# Hinweis: Das Discord-Token wird NICHT mehr lokal gespeichert.
+# Es kommt zur Laufzeit vom Aktivierungsserver (siehe src/bot/activation.py).
 DISCORD_CHANNEL_ID: int = int(os.getenv("DISCORD_CHANNEL_ID", "0"))
 DISCORD_CHANNEL_ID_2: int = int(os.getenv("DISCORD_CHANNEL_ID_2", "0"))
 

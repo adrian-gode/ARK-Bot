@@ -12,7 +12,7 @@ import threading
 import requests
 
 from src.bot.config import (
-    DISCORD_TOKEN, DISCORD_CHANNEL_ID, DISCORD_CHANNEL_ID_2,
+    DISCORD_CHANNEL_ID, DISCORD_CHANNEL_ID_2,
     SCREENSHOT_INTERVAL, PING_RULES,
 )
 from src.capture.screenshot import take_screenshot
@@ -21,11 +21,15 @@ from src.utils.log_parser import LogEntry, parse_log_lines
 
 API_BASE = "https://discord.com/api/v10"
 
+# Discord-Token – wird zur Laufzeit von run() gesetzt (kommt vom Aktivierungsserver)
+_token: str = ""
+
 # Embed-Farben als Integer (0xRRGGBB)
 COLOR_RED    = 0xE74C3C
 COLOR_PINK   = 0xFF69B4
 COLOR_YELLOW = 0xF1C40F
 COLOR_GREY   = 0x99AAB5
+COLOR_GREEN  = 0x4ECCA3
 
 # Alle jemals gesehenen (day, time)-Keys – überlebt auch wenn Einträge wegscrollen
 _seen_keys: set[tuple[str, str]] = set()
@@ -83,7 +87,7 @@ def _post_message(channel_id: int, embed: dict, ping_role: int | None = None) ->
     """Sendet eine Nachricht per REST-API an einen Channel (mit 429-Handling)."""
     url = f"{API_BASE}/channels/{channel_id}/messages"
     headers = {
-        "Authorization": f"Bot {DISCORD_TOKEN}",
+        "Authorization": f"Bot {_token}",
         "Content-Type": "application/json",
     }
     payload: dict = {"embeds": [embed]}
@@ -106,6 +110,14 @@ def _post_message(channel_id: int, embed: dict, ping_role: int | None = None) ->
         if resp.status_code >= 400:
             print(f"[FEHLER] Discord API {resp.status_code}: {resp.text}")
         return
+
+
+def _post_status(text: str, color: int) -> None:
+    """Sendet eine kleine Status-Nachricht (Start/Stopp) an die Channels."""
+    embed = {"description": text, "color": color}
+    _post_message(DISCORD_CHANNEL_ID, embed)
+    if DISCORD_CHANNEL_ID_2:
+        _post_message(DISCORD_CHANNEL_ID_2, embed)
 
 
 def _scan_once() -> None:
@@ -134,18 +146,24 @@ def _sleep_interruptible(seconds: float) -> None:
     _stop_event.wait(timeout=seconds)
 
 
-def run() -> None:
-    """Blockierende Hauptschleife (läuft im GUI-Worker-Thread)."""
+def run(token: str) -> None:
+    """Blockierende Hauptschleife (läuft im GUI-Worker-Thread).
+
+    token: das vom Aktivierungsserver erhaltene Discord-Bot-Token.
+    """
+    global _token
+    _token = token
     _stop_event.clear()
 
-    if not DISCORD_TOKEN:
-        print("[FEHLER] Kein DISCORD_TOKEN gesetzt!")
+    if not _token:
+        print("[FEHLER] Kein Token vorhanden (Aktivierung fehlgeschlagen)!")
         return
     if not DISCORD_CHANNEL_ID:
-        print("[FEHLER] Keine DISCORD_CHANNEL_ID gesetzt!")
+        print("[FEHLER] Keine Channel-ID gesetzt!")
         return
 
     print(f"[OK] Bot gestartet | Channel: {DISCORD_CHANNEL_ID} | Intervall: {SCREENSHOT_INTERVAL}s")
+    _post_status("🟢 **Log-Monitor start**", COLOR_GREEN)
 
     while not _stop_event.is_set():
         try:
@@ -154,6 +172,7 @@ def run() -> None:
             print(f"[FEHLER] Scan-Loop: {e}")
         _sleep_interruptible(SCREENSHOT_INTERVAL)
 
+    _post_status("🔴 **Log-Monitor stopped**", COLOR_RED)
     print("[INFO] Bot-Schleife beendet.")
 
 
