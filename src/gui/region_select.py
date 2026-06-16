@@ -16,7 +16,7 @@ from PIL import Image, ImageTk
 from src.utils.paths import app_dir
 
 
-def save_to_env(left, top, width, height):
+def save_to_env(left, top, width, height, mode="log"):
     env_path = os.path.join(app_dir(), ".env")
     try:
         with open(env_path, "r") as f:
@@ -24,11 +24,12 @@ def save_to_env(left, top, width, height):
     except FileNotFoundError:
         lines = []
 
+    prefix = "MENU" if mode == "menu" else "CAPTURE"
     keys = {
-        "CAPTURE_LEFT":   str(left),
-        "CAPTURE_TOP":    str(top),
-        "CAPTURE_WIDTH":  str(width),
-        "CAPTURE_HEIGHT": str(height),
+        f"{prefix}_LEFT":   str(left),
+        f"{prefix}_TOP":    str(top),
+        f"{prefix}_WIDTH":  str(width),
+        f"{prefix}_HEIGHT": str(height),
     }
 
     updated = {k: False for k in keys}
@@ -54,7 +55,20 @@ def save_to_env(left, top, width, height):
     print(f"[OK] Region gespeichert: L={left} T={top} W={width} H={height}")
 
 
-def main():
+def save_reference_image(screen_rgb, x0, y0, x1, y1, scale):
+    """Speichert den gewählten Ausschnitt als Hauptmenü-Referenzbild (BGR-PNG)."""
+    from PIL import Image as _Image
+    lx, ly = int(min(x0, x1) / scale), int(min(y0, y1) / scale)
+    rx, ry = int(max(x0, x1) / scale), int(max(y0, y1) / scale)
+    crop = screen_rgb[ly:ry, lx:rx]
+    out = os.path.join(app_dir(), "menu_ref.png")
+    # screen_rgb ist RGB → für cv2-Kompatibilität als RGB speichern, cv2.imread liest BGR;
+    # daher hier in BGR-Reihenfolge ablegen
+    _Image.fromarray(crop[:, :, ::-1]).save(out)
+    print(f"[OK] Referenzbild gespeichert: {out}")
+
+
+def main(mode="log"):
     print("Screenshot wird gemacht...")
     with mss.mss() as sct:
         monitor = sct.monitors[1]
@@ -72,7 +86,7 @@ def main():
     pil_img = Image.fromarray(screen_rgb).resize((disp_w, disp_h), Image.LANCZOS)
 
     root = tk.Tk()
-    root.title("Log-Region auswählen")
+    root.title("Menü-Referenz auswählen" if mode == "menu" else "Log-Region auswählen")
     root.resizable(False, False)
     root.attributes("-topmost", True)
 
@@ -81,7 +95,11 @@ def main():
     canvas.pack()
     canvas.create_image(0, 0, anchor="nw", image=tk_img)
 
-    info_label = tk.Label(root, text="Ziehe die Log-Region auf  |  ENTER = Speichern  |  ESC = Abbrechen",
+    if mode == "menu":
+        hint = "Markiere ein markantes Hauptmenü-Element (z.B. JOIN ARK)  |  ENTER = Speichern  |  ESC = Abbrechen"
+    else:
+        hint = "Ziehe die Log-Region auf  |  ENTER = Speichern  |  ESC = Abbrechen"
+    info_label = tk.Label(root, text=hint,
                           bg="#1a1a2e", fg="#4ecca3", font=("Segoe UI", 10))
     info_label.pack(fill="x")
 
@@ -126,7 +144,9 @@ def main():
         rl, rt = to_real(x1, y1)
         rw = int((x2 - x1) / scale)
         rh = int((y2 - y1) / scale)
-        save_to_env(rl, rt, rw, rh)
+        save_to_env(rl, rt, rw, rh, mode=mode)
+        if mode == "menu":
+            save_reference_image(screen_rgb, x1, y1, x2, y2, scale)
         root.destroy()
 
     def on_esc(e=None):

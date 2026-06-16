@@ -20,6 +20,22 @@ CAPTURE_REGION = {
 
 TESSERACT_PATH: str = os.getenv("TESSERACT_PATH", "")
 
+# ── Disconnect-Erkennung ──
+# Region des Hauptmenü-Referenzelements (vom Disconnect-Setup gesetzt)
+MENU_REGION = {
+    "left":   int(os.getenv("MENU_LEFT",   "0")),
+    "top":    int(os.getenv("MENU_TOP",    "0")),
+    "width":  int(os.getenv("MENU_WIDTH",  "0")),
+    "height": int(os.getenv("MENU_HEIGHT", "0")),
+}
+# Referenzbild liegt neben der .env
+MENU_REFERENCE_PATH = os.path.join(app_dir(), "menu_ref.png")
+# Übereinstimmungs-Schwelle (0..1); höher = strenger.
+# Praxiswerte: im Spiel ~0.0, im Hauptmenü ~0.8 → 0.6 trennt sicher.
+DISCONNECT_THRESHOLD = float(os.getenv("DISCONNECT_THRESHOLD", "0.6"))
+# Wen bei Disconnect anpingen (Discord User-ID); leer = aus
+DISCONNECT_PING_USER_ID: str = os.getenv("DISCONNECT_PING_USER_ID", "").strip()
+
 # Ping-Regeln: Keyword (lowercase) → Rollen-ID
 # Keyword muss im Log-Inhalt enthalten sein um den Ping auszulösen.
 # Anführungszeichen werden vor dem Vergleich zu ' normalisiert (siehe discord_bot).

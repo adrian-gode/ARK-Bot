@@ -13,10 +13,11 @@ import requests
 
 from src.bot.config import (
     DISCORD_CHANNEL_ID, DISCORD_CHANNEL_ID_2,
-    SCREENSHOT_INTERVAL, PING_RULES,
+    SCREENSHOT_INTERVAL, PING_RULES, DISCONNECT_PING_USER_ID,
 )
 from src.capture.screenshot import take_screenshot
 from src.capture.ocr import extract_text
+from src.capture import disconnect
 from src.utils.log_parser import LogEntry, parse_log_lines
 
 API_BASE = "https://discord.com/api/v10"
@@ -36,6 +37,9 @@ _seen_keys: set[tuple[str, str]] = set()
 
 # Signal zum sauberen Stoppen der Schleife
 _stop_event = threading.Event()
+
+# Merkt sich ob wir gerade als "disconnected" gelten (damit nur 1× gepingt wird)
+_disconnected = False
 
 
 def _embed_color(content: str) -> int:
@@ -83,7 +87,9 @@ def build_embed(entry: LogEntry) -> dict:
     }
 
 
-def _post_message(channel_id: int, embed: dict, ping_role: int | None = None) -> None:
+def _post_message(channel_id: int, embed: dict,
+                  ping_role: int | None = None,
+                  ping_user: str | None = None) -> None:
     """Sendet eine Nachricht per REST-API an einen Channel (mit 429-Handling)."""
     url = f"{API_BASE}/channels/{channel_id}/messages"
     headers = {
@@ -92,7 +98,14 @@ def _post_message(channel_id: int, embed: dict, ping_role: int | None = None) ->
     }
     payload: dict = {"embeds": [embed]}
 
-    if ping_role:
+    if ping_user and str(ping_user).isdigit():
+        payload["content"] = f"<@{ping_user}>"
+        payload["allowed_mentions"] = {"users": [str(ping_user)]}
+    elif ping_user:
+        # Keine gültige numerische ID → Nachricht trotzdem senden, aber ohne Ping
+        print(f"[WARN] Disconnect-Ping-ID '{ping_user}' ist keine gültige Discord-User-ID (nur Zahlen!)")
+        payload["allowed_mentions"] = {"parse": []}
+    elif ping_role:
         payload["content"] = f"<@&{ping_role}>"
         # Explizite Rollen-ID = erzwingt den Ping zuverlässig
         payload["allowed_mentions"] = {"roles": [str(ping_role)]}
@@ -109,7 +122,8 @@ def _post_message(channel_id: int, embed: dict, ping_role: int | None = None) ->
             continue
         if resp.status_code >= 400:
             print(f"[FEHLER] Discord API {resp.status_code}: {resp.text}")
-        return
+        return resp.status_code
+    return None
 
 
 def _post_status(text: str, color: int) -> None:
@@ -118,6 +132,41 @@ def _post_status(text: str, color: int) -> None:
     _post_message(DISCORD_CHANNEL_ID, embed)
     if DISCORD_CHANNEL_ID_2:
         _post_message(DISCORD_CHANNEL_ID_2, embed)
+
+
+# Zähler für aufeinanderfolgende Menü-Erkennungen (Entprellung gegen Fehlalarme)
+_menu_hits = 0
+_MENU_HITS_REQUIRED = 2
+
+
+def _check_disconnect() -> None:
+    """Prüft ob der Spieler im Hauptmenü ist (= Disconnect) und pingt einmalig."""
+    global _disconnected, _menu_hits
+
+    if not DISCONNECT_PING_USER_ID or not disconnect.is_configured():
+        return
+
+    score = disconnect.match_score()
+    print(f"[DISCONNECT] Menü-Übereinstimmung: {score:.2f} (Schwelle {disconnect.config.DISCONNECT_THRESHOLD})")
+    at_menu = score >= disconnect.config.DISCONNECT_THRESHOLD
+
+    if at_menu:
+        if not _disconnected:
+            _menu_hits += 1
+            if _menu_hits >= _MENU_HITS_REQUIRED:
+                _disconnected = True
+                dc_embed = {
+                    "description": "⚠️ **Du wurdest vom Server getrennt!** (Hauptmenü erkannt)",
+                    "color": COLOR_RED,
+                }
+                status = _post_message(DISCORD_CHANNEL_ID, dc_embed, ping_user=DISCONNECT_PING_USER_ID)
+                if DISCORD_CHANNEL_ID_2:
+                    _post_message(DISCORD_CHANNEL_ID_2, dc_embed, ping_user=DISCONNECT_PING_USER_ID)
+                print(f"[DISCONNECT] Hauptmenü erkannt – Nachricht gesendet (Status {status}).")
+    else:
+        # Wieder im Spiel → Zustand zurücksetzen, nächster Disconnect pingt erneut
+        _menu_hits = 0
+        _disconnected = False
 
 
 def _scan_once() -> None:
@@ -168,6 +217,7 @@ def run(token: str) -> None:
     while not _stop_event.is_set():
         try:
             _scan_once()
+            _check_disconnect()
         except Exception as e:
             print(f"[FEHLER] Scan-Loop: {e}")
         _sleep_interruptible(SCREENSHOT_INTERVAL)

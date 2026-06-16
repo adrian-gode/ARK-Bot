@@ -53,6 +53,7 @@ class ArkBotApp(tk.Tk):
         self._channel_var   = self._field(card, "Channel ID",      1)
         self._role_var      = self._field(card, "Ping Role-ID",    2)
         self._interval_var  = self._field(card, "Interval (sec)",  3, default="10")
+        self._dc_ping_var   = self._field(card, "Disconnect Ping (User-ID)", 4)
 
         # ── Region ──
         rcard = tk.Frame(self, bg=BG_CARD, padx=16, pady=12)
@@ -67,6 +68,8 @@ class ArkBotApp(tk.Tk):
 
         ttk.Button(rcard, text="Select Region",
                    command=self._select_region).grid(row=0, column=2, padx=8)
+        ttk.Button(rcard, text="Disconnect-Setup",
+                   command=self._select_menu).grid(row=1, column=2, padx=8, pady=(6, 0))
 
         # ── Status & Buttons ──
         scard = tk.Frame(self, bg=BG_CARD, padx=16, pady=10)
@@ -129,12 +132,14 @@ class ArkBotApp(tk.Tk):
         self._channel_var.set(os.getenv("DISCORD_CHANNEL_ID", ""))
         self._role_var.set(os.getenv("PING_ROLE_STRUCTURE", ""))
         self._interval_var.set(os.getenv("SCREENSHOT_INTERVAL", "10"))
+        self._dc_ping_var.set(os.getenv("DISCONNECT_PING_USER_ID", ""))
 
     def _save_env_from_fields(self):
-        set_key(ENV_PATH, "ACTIVATION_KEY",        self._key_var.get().strip())
-        set_key(ENV_PATH, "DISCORD_CHANNEL_ID",    self._channel_var.get().strip())
-        set_key(ENV_PATH, "PING_ROLE_STRUCTURE",   self._role_var.get().strip())
-        set_key(ENV_PATH, "SCREENSHOT_INTERVAL",   self._interval_var.get().strip())
+        set_key(ENV_PATH, "ACTIVATION_KEY",          self._key_var.get().strip())
+        set_key(ENV_PATH, "DISCORD_CHANNEL_ID",      self._channel_var.get().strip())
+        set_key(ENV_PATH, "PING_ROLE_STRUCTURE",     self._role_var.get().strip())
+        set_key(ENV_PATH, "SCREENSHOT_INTERVAL",     self._interval_var.get().strip())
+        set_key(ENV_PATH, "DISCONNECT_PING_USER_ID", self._dc_ping_var.get().strip())
 
     def _update_region_label(self):
         l = os.getenv("CAPTURE_LEFT",   "?")
@@ -147,15 +152,25 @@ class ArkBotApp(tk.Tk):
 
     def _select_region(self):
         """Startet den Region-Selektor in eigenem Prozess, aktualisiert danach das Label."""
+        self._run_selector("--select-region", after=self._update_region_label)
+
+    def _select_menu(self):
+        """Startet den Menü-Referenz-Selektor (für die Disconnect-Erkennung)."""
+        self._log("[INFO] Disconnect-Setup: bitte ARK-Hauptmenü zeigen und Element markieren.")
+        self._run_selector("--select-menu",
+                            after=lambda: self._log("[OK] Disconnect-Referenz gespeichert."))
+
+    def _run_selector(self, flag: str, after=None):
         def run():
             import subprocess
             if is_frozen():
-                cmd = [sys.executable, "--select-region"]
+                cmd = [sys.executable, flag]
             else:
-                cmd = [sys.executable, "-m", "src.main", "--select-region"]
+                cmd = [sys.executable, "-m", "src.main", flag]
             subprocess.run(cmd)
             load_dotenv(ENV_PATH, override=True)
-            self.after(0, self._update_region_label)
+            if after:
+                self.after(0, after)
 
         threading.Thread(target=run, daemon=True).start()
 
