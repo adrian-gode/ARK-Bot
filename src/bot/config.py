@@ -1,9 +1,11 @@
 import os
 from dotenv import load_dotenv
+from src.utils.paths import app_dir
 
-load_dotenv()
+load_dotenv(os.path.join(app_dir(), ".env"))
 
-DISCORD_TOKEN: str = os.getenv("DISCORD_TOKEN", "")
+# Hinweis: Das Discord-Token wird NICHT mehr lokal gespeichert.
+# Es kommt zur Laufzeit vom Aktivierungsserver (siehe src/bot/activation.py).
 DISCORD_CHANNEL_ID: int = int(os.getenv("DISCORD_CHANNEL_ID", "0"))
 DISCORD_CHANNEL_ID_2: int = int(os.getenv("DISCORD_CHANNEL_ID_2", "0"))
 
@@ -19,12 +21,14 @@ CAPTURE_REGION = {
 TESSERACT_PATH: str = os.getenv("TESSERACT_PATH", "")
 
 # Ping-Regeln: Keyword (lowercase) → Rollen-ID
-# Keyword muss im Log-Inhalt enthalten sein um den Ping auszulösen
+# Keyword muss im Log-Inhalt enthalten sein um den Ping auszulösen.
+# Anführungszeichen werden vor dem Vergleich zu ' normalisiert (siehe discord_bot).
+# Nur das schließende ' + " was" wird gematcht, da OCR das öffnende Quote oft falsch liest.
 PING_RULES: list[tuple[str, int]] = [
-    ("‘metal foundation’ was",            int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
-    ("‘tek foundation’ was",              int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
-    ("‘metal gateway’ was",               int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
-    ("‘tek gateway’ was",                 int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
-    ("’metal small cliff plattform’ was", int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
-    ("turret’ was",                  int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("metal foundation' was",            int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("tek foundation' was",              int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("metal gateway' was",               int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("tek gateway' was",                 int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("metal small cliff platform' was",  int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("turret' was",                      int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
 ]
