@@ -85,7 +85,8 @@ def activate(req: ActivateRequest):
 # ----------------------------------------------------------------- Admin --
 
 def _check_admin(secret: str) -> None:
-    if not ADMIN_SECRET or not secrets.compare_digest(secret, ADMIN_SECRET):
+    # Als Bytes vergleichen, damit auch Nicht-ASCII-Zeichen (z.B. ö) im Secret erlaubt sind
+    if not ADMIN_SECRET or not secrets.compare_digest(secret.encode(), ADMIN_SECRET.encode()):
         raise HTTPException(status_code=401, detail="unauthorized")
 
 
