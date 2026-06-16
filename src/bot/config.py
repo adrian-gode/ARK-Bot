@@ -19,12 +19,14 @@ CAPTURE_REGION = {
 TESSERACT_PATH: str = os.getenv("TESSERACT_PATH", "")
 
 # Ping-Regeln: Keyword (lowercase) → Rollen-ID
-# Keyword muss im Log-Inhalt enthalten sein um den Ping auszulösen
+# Keyword muss im Log-Inhalt enthalten sein um den Ping auszulösen.
+# Anführungszeichen werden vor dem Vergleich zu ' normalisiert (siehe discord_bot).
+# Nur das schließende ' + " was" wird gematcht, da OCR das öffnende Quote oft falsch liest.
 PING_RULES: list[tuple[str, int]] = [
-    ("‘metal foundation’ was",            int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
-    ("‘tek foundation’ was",              int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
-    ("‘metal gateway’ was",               int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
-    ("‘tek gateway’ was",                 int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
-    ("’metal small cliff plattform’ was", int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
-    ("turret’ was",                  int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("metal foundation' was",            int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("tek foundation' was",              int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("metal gateway' was",               int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("tek gateway' was",                 int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("metal small cliff platform' was",  int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
+    ("turret' was",                      int(os.getenv("PING_ROLE_STRUCTURE", "0"))),
 ]

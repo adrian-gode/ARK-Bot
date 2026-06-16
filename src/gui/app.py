@@ -1,7 +1,6 @@
 import threading
 import tkinter as tk
 from tkinter import ttk, scrolledtext
-import asyncio
 import os
 from dotenv import load_dotenv, set_key
 
@@ -28,7 +27,6 @@ class ArkBotApp(tk.Tk):
         self.configure(bg=BG)
 
         self._bot_thread: threading.Thread | None = None
-        self._loop: asyncio.AbstractEventLoop | None = None
         self._running = False
 
         self._build_ui()
@@ -220,11 +218,7 @@ class ArkBotApp(tk.Tk):
         import src.bot.discord_bot as bot_module
         self._log("[INFO] Bot wird gestoppt...")
         try:
-            if bot_module.client and not bot_module.client.is_closed():
-                asyncio.run_coroutine_threadsafe(
-                    bot_module.client.close(),
-                    bot_module.client.loop
-                )
+            bot_module.stop()
         except Exception as e:
             self._log(f"[WARN] Stopp: {e}")
 
