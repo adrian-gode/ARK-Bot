@@ -1,7 +1,8 @@
 import os
 from dotenv import load_dotenv
+from src.utils.paths import app_dir
 
-load_dotenv()
+load_dotenv(os.path.join(app_dir(), ".env"))
 
 # Hinweis: Das Discord-Token wird NICHT mehr lokal gespeichert.
 # Es kommt zur Laufzeit vom Aktivierungsserver (siehe src/bot/activation.py).

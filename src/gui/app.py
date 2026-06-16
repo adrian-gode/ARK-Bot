@@ -2,11 +2,13 @@ import threading
 import tkinter as tk
 from tkinter import ttk, scrolledtext
 import os
+import sys
 from dotenv import load_dotenv, set_key
 
-load_dotenv()
+from src.utils.paths import app_dir, is_frozen
 
-ENV_PATH = ".env"
+ENV_PATH = os.path.join(app_dir(), ".env")
+load_dotenv(ENV_PATH)
 
 # Farben
 BG        = "#1a1a2e"
@@ -144,11 +146,15 @@ class ArkBotApp(tk.Tk):
     # ---------------------------------------------------- Region auswählen --
 
     def _select_region(self):
-        """Startet select_region.py in einem Thread, aktualisiert danach das Label."""
+        """Startet den Region-Selektor in eigenem Prozess, aktualisiert danach das Label."""
         def run():
-            import subprocess, sys
-            subprocess.run([sys.executable, "tools/select_region.py"])
-            load_dotenv(override=True)
+            import subprocess
+            if is_frozen():
+                cmd = [sys.executable, "--select-region"]
+            else:
+                cmd = [sys.executable, "-m", "src.main", "--select-region"]
+            subprocess.run(cmd)
+            load_dotenv(ENV_PATH, override=True)
             self.after(0, self._update_region_label)
 
         threading.Thread(target=run, daemon=True).start()

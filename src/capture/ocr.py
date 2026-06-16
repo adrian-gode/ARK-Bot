@@ -1,10 +1,17 @@
+import os
 import cv2
 import numpy as np
 import pytesseract
 from PIL import Image
 from src.bot.config import TESSERACT_PATH
+from src.utils.paths import is_frozen, resource_path
 
-if TESSERACT_PATH:
+if is_frozen():
+    # Exe: gebündeltes Tesseract verwenden
+    pytesseract.pytesseract.tesseract_cmd = resource_path("tesseract/tesseract.exe")
+    os.environ["TESSDATA_PREFIX"] = resource_path("tesseract/tessdata")
+elif TESSERACT_PATH:
+    # Dev: Pfad aus der .env
     pytesseract.pytesseract.tesseract_cmd = TESSERACT_PATH
 
 # Helligkeitsschwelle für grauen/weißen Text
