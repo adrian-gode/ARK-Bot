@@ -11,10 +11,9 @@ Modul), damit Änderungen nach dem Setup ohne Neustart greifen.
 
 import os
 import cv2
-import numpy as np
-import mss
 
 from src.bot import config
+from src.capture.screenshot import grab_region
 
 
 def is_configured() -> bool:
@@ -24,12 +23,6 @@ def is_configured() -> bool:
         and config.MENU_REGION["height"] > 0
         and os.path.exists(config.MENU_REFERENCE_PATH)
     )
-
-
-def _grab_menu_region() -> np.ndarray:
-    with mss.mss() as sct:
-        raw = sct.grab(config.MENU_REGION)
-        return np.array(raw)[:, :, :3]  # BGRA → BGR
 
 
 def match_score() -> float:
@@ -44,7 +37,7 @@ def match_score() -> float:
     if reference is None:
         return -1.0
 
-    live = _grab_menu_region()
+    live = grab_region(config.MENU_REGION)
 
     # Größen angleichen (falls minimal abweichend)
     if live.shape != reference.shape:

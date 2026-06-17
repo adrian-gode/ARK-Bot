@@ -159,9 +159,9 @@ def _check_disconnect() -> None:
                     "description": "⚠️ **Du wurdest vom Server getrennt!** (Hauptmenü erkannt)",
                     "color": COLOR_RED,
                 }
-                status = _post_message(DISCORD_CHANNEL_ID, dc_embed, ping_user=DISCONNECT_PING_USER_ID)
+                status = _post_message(DISCORD_CHANNEL_ID, dc_embed)
                 if DISCORD_CHANNEL_ID_2:
-                    _post_message(DISCORD_CHANNEL_ID_2, dc_embed, ping_user=DISCONNECT_PING_USER_ID)
+                    _post_message(DISCORD_CHANNEL_ID_2, dc_embed)
                 print(f"[DISCONNECT] Hauptmenü erkannt – Nachricht gesendet (Status {status}).")
     else:
         # Wieder im Spiel → Zustand zurücksetzen, nächster Disconnect pingt erneut

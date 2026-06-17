@@ -70,8 +70,9 @@ def save_reference_image(screen_rgb, x0, y0, x1, y1, scale):
 
 def main(mode="log"):
     print("Screenshot wird gemacht...")
+    from src.capture.screenshot import get_primary_monitor
+    monitor = get_primary_monitor()
     with mss.mss() as sct:
-        monitor = sct.monitors[1]
         raw = sct.grab(monitor)
         screen_bgra = np.array(raw)
 
@@ -141,7 +142,10 @@ def main(mode="log"):
             return
         x1, y1 = min(state["x0"], state["x1"]), min(state["y0"], state["y1"])
         x2, y2 = max(state["x0"], state["x1"]), max(state["y0"], state["y1"])
-        rl, rt = to_real(x1, y1)
+        # RELATIV zum Hauptmonitor speichern (Screenshot war monitors[1]),
+        # damit Monitor-Anordnungswechsel die Region nicht verschieben.
+        rl = int(x1 / scale)
+        rt = int(y1 / scale)
         rw = int((x2 - x1) / scale)
         rh = int((y2 - y1) / scale)
         save_to_env(rl, rt, rw, rh, mode=mode)

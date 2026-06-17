@@ -1,14 +1,17 @@
 """
 Berechnet eine stabile Hardware-ID für die Maschinen-Bindung.
 
-Kombiniert die Windows-MachineGuid (aus der Registry), die MAC-Adresse und
-den Hostnamen zu einem SHA-256-Hash. Bleibt über Neustarts/Updates stabil,
-ändert sich aber auf einem anderen PC.
+Basiert auf der Windows-MachineGuid (Registry) – diese ist pro Windows-
+Installation eindeutig und über Neustarts, Updates, VPNs und Netzwerk-
+Adapter-Wechsel hinweg stabil.
+
+Bewusst KEINE MAC-Adresse (uuid.getnode()) mehr: die ist unzuverlässig,
+weil sie bei mehreren/virtuellen Adaptern (WLAN/LAN, VPN, VMs) wechselt
+und so denselben PC fälschlich als "anderen PC" erscheinen lässt.
 """
 
 import hashlib
 import platform
-import uuid
 
 
 def _windows_machine_guid() -> str:
@@ -27,10 +30,6 @@ def _windows_machine_guid() -> str:
 
 def get_machine_id() -> str:
     """Gibt eine stabile, anonyme Hardware-ID (32 Hex-Zeichen) zurück."""
-    parts = [
-        _windows_machine_guid(),
-        str(uuid.getnode()),   # MAC-Adresse
-        platform.node(),       # Hostname
-    ]
-    raw = "|".join(parts)
+    guid = _windows_machine_guid()
+    raw = guid if guid else (platform.node() or "unknown-host")
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
